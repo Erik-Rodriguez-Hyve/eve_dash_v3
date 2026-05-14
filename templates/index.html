@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>EVE SLT Dashboard</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<meta http-equiv="refresh" content="300">
+
+<style>
+body { background-color: #f4f6f9; }
+.card { border-radius: 12px; }
+
+.status-running { background:#0d6efd; color:white; }
+.status-pass { background:#198754; color:white; }
+.status-fail { background:#dc3545; color:white; }
+.status-idle { background:#6c757d; color:white; }
+
+th { cursor: pointer; user-select: none; }
+.menu-scroll { max-height:200px; overflow:auto; }
+textarea { resize: none; }
+
+/* ✅ LOADER */
+.loader-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(244,246,249,0.9);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.loader-box {
+  background: white;
+  padding: 30px 40px;
+  border-radius: 12px;
+  text-align: center;
+  box-shadow: 0 10px 25px rgba(0,0,0,.15);
+}
+</style>
+</head>
+
+<body>
+
+<!-- ✅ LOADER -->
+<div id="pageLoader" class="loader-overlay">
+  <div class="loader-box">
+    <div class="spinner-border text-primary mb-3"></div>
+    <div class="fw-bold">Loading SLT Data…</div>
+    <div class="text-muted small">Querying EVE racks</div>
+  </div>
+</div>
+
+<div class="container-fluid p-4">
+
+<!-- MENU -->
+<div style="position:fixed;top:15px;right:20px;z-index:1050;">
+  <button class="btn btn-outline-secondary btn-sm" onclick="toggleMenu()">☰ Menu</button>
+  <div id="topMenu" class="card mt-2" style="display:none;">
+    <div class="list-group list-group-flush">
+      <a class="list-group-item" target="_blank"
+         href="https://testview-eve-fmt.hyvesolutions.org/slt/operator">Start Test</a>
+      <a class="list-group-item" target="_blank"
+         href="https://jira.synnex.com">Open Jira</a>
+      <a class="list-group-item" target="_blank"
+         href="https://sfc-fm-p1.hyvesolutions.org/mfg-local-sfcs/collector">Check Route</a>
+      <a class="list-group-item" target="_blank"
+         href="https://sfc-fm-p1.hyvesolutions.org/mfg-local-sfcs/repairProcess/sendToRepair">Send to Repair</a>
+      <a class="list-group-item" target="_blank"
+         href="https://testview-eve-fmt.hyvesolutions.org/slt/list">Check Status</a>
+      <a class="list-group-item" target="_blank" href="/notepad">Note Pad</a>
+    </div>
+  </div>
+</div>
+
+<h2>📊 SLT EVE Dashboard</h2>
+<p class="text-muted">Live EVE SLT rack status</p>
+
+<!-- KPI -->
+<div class="row g-3 mb-4">
+{% for k,v,c in [
+("RUNNING",totals.running,"text-primary"),
+("PASS",totals.passed,"text-success"),
+("FAIL",totals.failed,"text-danger"),
+("IDLE",totals.idle,"text-secondary")
+] %}
+<div class="col">
+  <div class="card text-center">
+    <div class="card-body">
+      <div class="{{ c }} fw-bold">{{ k }}</div>
+      <h2>{{ v }}</h2>
+    </div>
+  </div>
+</div>
+{% endfor %}
+</div>
+
+<!-- FILTERS -->
+<form method="get" class="row g-2 mb-3" onsubmit="showLoader()">
+
+<div class="col-auto dropdown">
+<button class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown">Filter Racks</button>
+<ul class="dropdown-menu p-2 menu-scroll">
+{% for r in racks %}
+<li>
+<label class="form-check">
+<input class="form-check-input"
+       type="checkbox"
+       name="rack"
+       value="{{ r }}"
+       {% if r in selected_racks %}checked{% endif %}
+       onchange="showLoader(); this.form.submit();">
+{{ r }}
+</label>
+</li>
+{% endfor %}
+</ul>
+</div>
+
+<div class="col-md-4">
+  <input id="searchInput" class="form-control" placeholder="Search all fields…" onkeyup="filterTable()">
+</div>
+
+<div class="col-auto">
+  <a class="btn btn-secondary" href="/" onclick="showLoader()">Clear</a>
+</div>
+</form>
+
+<!-- TABLE -->
+<div class="card">
+<div class="card-body">
+<table class="table table-sm align-middle" id="dataTable">
+<thead class="table-light">
+<tr>
+{% for h in ["Rack","Pos","SN","Model","Status","Progress","Started","Finished","Needs Update","Notes"] %}
+<th onclick="sortTable({{ loop.index0 }})">{{ h }}</th>
+{% endfor %}
+</tr>
+</thead>
+
+<tbody>
+{% for s in servers %}
+<tr>
+<td>{{ s.rack }}</td>
+<td class="text-center fw-bold">{{ s.position }}</td>
+<td><a target="_blank" href="{{ s.url }}">{{ s.sn }}</a></td>
+<td>{{ s.model }}</td>
+
+<!-- ✅ FIXED STATUS LOGIC -->
+<td>
+  {% if s.progress|lower == "ready" %}
+    <span class="badge status-idle">IDLE</span>
+  {% else %}
+    <span class="badge status-{{ s.status|lower }}">{{ s.status }}</span>
+  {% endif %}
+</td>
+
+<td>{{ s.progress }}</td>
+<td>{{ s.started or "-" }}</td>
+<td>{{ s.finished or "-" }}</td>
+
+<td class="text-center">
+<input type="checkbox"
+{% if s.needs_update %}checked{% endif %}
+onchange="updateTEFlag('{{ s.sn }}', this.checked)">
+</td>
+
+<td style="min-width:200px;">
+<textarea class="form-control form-control-sm"
+          rows="1"
+          onblur="updateNotes('{{ s.sn }}', this.value)">{{ s.notes }}</textarea>
+</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+let sortDir = {};
+
+function showLoader() {
+  document.getElementById("pageLoader").style.display = "flex";
+}
+
+window.addEventListener("load", () => {
+  document.getElementById("pageLoader").style.display = "none";
+});
+
+function sortTable(col) {
+  const tbody = document.getElementById("dataTable").tBodies[0];
+  const rows = Array.from(tbody.rows);
+  sortDir[col] = !sortDir[col];
+
+  rows.sort((a,b)=>{
+    let x,y;
+    if(col===1){
+      x=parseInt(a.cells[col].innerText);
+      y=parseInt(b.cells[col].innerText);
+    } else if(col===8){
+      x=a.cells[col].querySelector("input").checked?1:0;
+      y=b.cells[col].querySelector("input").checked?1:0;
+    } else {
+      x=a.cells[col].innerText.toLowerCase();
+      y=b.cells[col].innerText.toLowerCase();
+    }
+    return (x<y?-1:x>y?1:0)*(sortDir[col]?1:-1);
+  });
+
+  rows.forEach(r=>tbody.appendChild(r));
+}
+
+function filterTable() {
+  const input = document.getElementById("searchInput").value.toLowerCase();
+  document.querySelectorAll("#dataTable tbody tr").forEach(row=>{
+    row.style.display = row.innerText.toLowerCase().includes(input) ? "" : "none";
+  });
+}
+
+function toggleMenu() {
+  const m = document.getElementById("topMenu");
+  m.style.display = m.style.display==="none"?"block":"none";
+}
+
+function updateTEFlag(sn, checked) {
+  fetch("/update-te-flag", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({uut_sn:sn,needs:checked})
+  });
+}
+
+function updateNotes(sn, text) {
+  fetch("/update-notes", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({uut_sn:sn,notes:text})
+  });
+}
+</script>
+
+</body>
+</html>
