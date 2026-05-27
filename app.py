@@ -70,7 +70,7 @@ def fetch_rack(rack):
         return []
 
 def classify_status(item):
-    if item["progress"] == "AC_OFF_SP" and item["finished"]:
+    if item["ok"] == 1:
         return "PASS"
     if item["finished"] and not item["ok"]:
         return "FAIL"
